@@ -12,52 +12,62 @@ It was written for remote workers and virtual assistants who want to know what i
 
 ## Quick start
 
-1. Download `vaspr.cmd`.
+1. Download `vaspr.cmd` and put it in a folder you can write to (for example your Desktop or Documents).
 2. **Right-click it and choose "Run as administrator"** for the most complete scan.
    - If you just double-click it, VASPR offers a Windows permission (UAC) prompt. If you decline or have no admin password, it carries on as a normal user with reduced coverage and lists what it could not check.
-3. Wait 1 to 3 minutes, or about 30 seconds with `/skiprecordings`.
-4. The report opens in Notepad and is saved to your Desktop as:
+3. VASPR asks whether to **also search for recent screenshots and recordings**. This can reveal a hidden recorder but adds 1 to 3 minutes. If you don't answer within 20 seconds, it skips the search.
+4. The scan shows what it is collecting, then a **summary**: the names of the monitoring, recording and remote-access tools **running right now**, plus counts of anything else it found. It usually takes under a minute.
+5. By default the results are shown **on screen only**. No report file is saved.
 
-   ```
-   vaspr-report_<COMPUTERNAME>_<yyyy-MM-dd_HH-mm-ss>.txt
-   ```
+Run it again with `/fullreport` to see everything. That includes the evidence for each tool, software that is installed but not running, leftovers, and settings worth reviewing.
 
-   If the Desktop cannot be written to, the report goes to your user profile folder, then to `%TEMP%`.
+### Saving a report file
+
+A text report is saved only when you use `/fullreport`, `/out "<folder>"` or `/min`. It opens in Notepad (except with `/min`) and is named:
+
+```txt
+vaspr-report_<COMPUTERNAME>_<yyyy-MM-dd_HH-mm-ss>.txt
+```
+
+It is saved **in the same folder as `vaspr.cmd`**, or in the `/out` folder. If that folder cannot be written to, the report goes to your Desktop, then your user profile folder, then `%TEMP%`.
 
 ## Options
 
-Run from a command prompt, for example `vaspr.cmd /min /skiprecordings`.
+Run from a command prompt, for example `vaspr.cmd /fullreport` or `vaspr.cmd /min`.
 
-| Option | What it does |
-|---|---|
-| *(none)* | Default scan. Camera, microphone and screen-capture usage history from the **last 30 days**; screenshot/video files written in the **last 24 hours**. |
-| `/longhistory` | Shows the **full** camera, microphone and screen-capture usage history, and looks for screenshot/video files from the **last 7 days**. |
-| `/skiprecordings` | Skips the search for recent screenshot and video files. This is the slowest check; skipping it cuts the run to roughly 30 seconds. |
-| `/min` | Runs **minimised and unattended**: no questions, no admin prompt, no Notepad. It closes by itself and just leaves the report. Good for scheduled or remote runs. |
-| `/noelevate` | Do not offer the admin (UAC) prompt. |
-| `/nopause` | Do not wait for a key press at the end. |
-| `/nocolor` | Plain console output (batch fallback mode only). |
+| Option            | What it does                                                                                                                                                                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _(none)_          | **Summary** (the default). Shows on screen the names of tools **running now** and counts of everything else it found. You are asked whether to search for recent screenshots and recordings. **No report file is saved.** |
+| `/fullreport`     | **Full report**, saved as a text file. Shows everything: the evidence for each tool, active, installed and leftover software, organisation and browser settings, network findings, and every `[ok]` / `[info]` / `[REVIEW]` line. Also searches for screenshots and recordings unless `/skiprecordings` is given. |
+| `/recordings`     | Search for recent screenshot and video files without asking.                                                                                                                                                                                                    |
+| `/skiprecordings` | Do not search for screenshot and video files, and don't ask.                                                                                                                                                                                                    |
+| `/longhistory`    | Full camera, microphone and screen-capture usage history (the default is the **last 30 days**), and screenshot/video files from the **last 7 days** (the default is the **last 24 hours**).                                                                     |
+| `/min`            | Runs **minimised and unattended**: no questions, no admin prompt, no Notepad. It closes by itself and just leaves a report file (a summary, or the full report with `/fullreport`). The recordings search is skipped unless `/recordings` or `/fullreport` is given. Good for scheduled or remote runs.               |
+| `/out "<folder>"` | Save a report file in this folder (a summary, or the full report with `/fullreport`).                                                                                                                                                                                           |
+| `/noelevate`      | Do not offer the admin (UAC) prompt.                                                                                                                                                                                                                            |
+| `/nopause`        | Do not wait for a key press at the end.                                                                                                                                                                                                                         |
+| `/nocolor`        | Plain console output (batch fallback mode only).                                                                                                                                                                                                                |
 
-To save the report somewhere other than the Desktop, set `VAD_OUTDIR` first:
+You can also choose the report folder with an environment variable:
 
 ```bat
 set VAD_OUTDIR=D:\Reports
-vaspr.cmd /min
+vaspr.cmd /min /fullreport
 ```
 
 ## What it looks for
 
 About 105 product entries in seven groups, plus heuristics for tools it does not know by name.
 
-| Group | Examples |
-|---|---|
-| **Employee monitoring** (screen, keystroke, activity recording) | Teramind (including the hidden agent that poses as "Service Host"), Syteca / Ekran System, Veriato Vision / Cerebral / 360, InterGuard, ActivTrak, StaffCop, Kickidler, Proofpoint ITM / ObserveIT, DTEX, Controlio, Work Examiner, CurrentWare, CleverControl, Spyrix, Spytech SpyAgent, SentryPC, Refog / Mipko, Revealer Keylogger, Actual Spy, iMonitor EAM, EmpMonitor, Insightful / Workpuls, Time Champ, and more |
-| **Freelance / VA time trackers** | Upwork Desktop App, Hubstaff, Time Doctor (including silent mode), TopTracker, Workstatus, DeskTime, TimeCamp, Toggl Track, Clockify, ScreenshotMonitor, Traqq, Apploye, WebWork, Jibble, RescueTime, and more |
-| **Classroom and parental monitoring** | NetSupport Manager / School, LanSchool, Impero, Faronics Insight, Veyon / iTALC, Qustodio, Net Nanny, Securly, GoGuardian, Lightspeed |
-| **Data-loss prevention / insider risk / web inspection** | Forcepoint, Digital Guardian, Symantec DLP, Trellix DLP, Netskope, Zscaler, Code42 Incydr, Safetica, Endpoint Protector, Cyberhaven |
-| **Microsoft** | Purview Client (Insider Risk screen capture), Intune Management Extension, Configuration Manager (SCCM) and its remote control, Intune Remote Help, Azure Monitor agent, Steps Recorder, Quick Assist, Game Bar recording, Windows Recall |
-| **Remote access / remote management** | TeamViewer, AnyDesk, ScreenConnect, ConnectWise Automate, Splashtop, NinjaOne, Kaseya, Datto RMM, N-able, Atera, GoTo / LogMeIn, Chrome Remote Desktop, RustDesk, VNC servers, Zoho Assist, BeyondTrust, Dameware, Radmin, MeshCentral, Tactical RMM, Action1, Syncro, Pulseway, SimpleHelp, ManageEngine, and more |
-| **Organisation security and inventory agents** (reported for context, not screen recorders) | CrowdStrike Falcon, SentinelOne, Lansweeper |
+| Group                                                                                       | Examples                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Employee monitoring** (screen, keystroke, activity recording)                             | Teramind (including the hidden agent that poses as "Service Host"), Syteca / Ekran System, Veriato Vision / Cerebral / 360, InterGuard, ActivTrak, StaffCop, Kickidler, Proofpoint ITM / ObserveIT, DTEX, Controlio, Work Examiner, CurrentWare, CleverControl, Spyrix, Spytech SpyAgent, SentryPC, Refog / Mipko, Revealer Keylogger, Actual Spy, iMonitor EAM, EmpMonitor, Insightful / Workpuls, Time Champ, and more |
+| **Freelance / VA time trackers**                                                            | Upwork Desktop App, Hubstaff, Time Doctor (including silent mode), TopTracker, Workstatus, DeskTime, TimeCamp, Toggl Track, Clockify, ScreenshotMonitor, Traqq, Apploye, WebWork, Jibble, RescueTime, and more                                                                                                                                                                                                           |
+| **Classroom and parental monitoring**                                                       | NetSupport Manager / School, LanSchool, Impero, Faronics Insight, Veyon / iTALC, Qustodio, Net Nanny, Securly, GoGuardian, Lightspeed                                                                                                                                                                                                                                                                                    |
+| **Data-loss prevention / insider risk / web inspection**                                    | Forcepoint, Digital Guardian, Symantec DLP, Trellix DLP, Netskope, Zscaler, Code42 Incydr, Safetica, Endpoint Protector, Cyberhaven                                                                                                                                                                                                                                                                                      |
+| **Microsoft**                                                                               | Purview Client (Insider Risk screen capture), Intune Management Extension, Configuration Manager (SCCM) and its remote control, Intune Remote Help, Azure Monitor agent, Steps Recorder, Quick Assist, Game Bar recording, Windows Recall                                                                                                                                                                                |
+| **Remote access / remote management**                                                       | TeamViewer, AnyDesk, ScreenConnect, ConnectWise Automate, Splashtop, NinjaOne, Kaseya, Datto RMM, N-able, Atera, GoTo / LogMeIn, Chrome Remote Desktop, RustDesk, VNC servers, Zoho Assist, BeyondTrust, Dameware, Radmin, MeshCentral, Tactical RMM, Action1, Syncro, Pulseway, SimpleHelp, ManageEngine, and more                                                                                                      |
+| **Organisation security and inventory agents** (reported for context, not screen recorders) | CrowdStrike Falcon, SentinelOne, Lansweeper                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### Where it looks
 
@@ -93,19 +103,21 @@ These are reported as `[REVIEW]`. They are worth a look but can be harmless.
 
 ## Reading the report
 
-Each product found gets a status, a one-line description of what it does, and the evidence behind it.
+The default **summary** shows only the summary section: the names of `ACTIVE` tools, then a line such as _"Not shown in this summary: 2 installed but not running, 1 leftovers, 0 seen online only, 9 items to review"_, and the checks that were skipped. Run with `/fullreport` to see the details.
 
-| Status | Meaning |
-|---|---|
-| `ACTIVE` | Running right now |
-| `INSTALLED` | Installed or set to start, but not running at the moment |
-| `REMNANTS` | Only leftover folders, files or registry keys remain |
+In the **full report**, each product found gets a status, a one-line description of what it does, and the evidence behind it.
+
+| Status        | Meaning                                                                          |
+| ------------- | -------------------------------------------------------------------------------- |
+| `ACTIVE`      | Running right now                                                                |
+| `INSTALLED`   | Installed or set to start, but not running at the moment                         |
+| `REMNANTS`    | Only leftover folders, files or registry keys remain                             |
 | `SEEN ONLINE` | No software found, but the PC recently looked up the vendor's website or service |
-| `[REVIEW]` | A heuristic finding worth checking |
+| `[REVIEW]`    | A heuristic finding worth checking                                               |
 
 Example:
 
-```
+```txt
   [ACTIVE] AnyDesk
       What it does: Remote control; unattended password possible.
       - Running now: AnyDesk.exe (PID 4772)
@@ -120,15 +132,15 @@ The report ends with a summary, a list of checks that were skipped and why, and 
 
 ## Administrator vs normal user
 
-| Check | Normal user | Administrator |
-|---|:---:|:---:|
-| Program names, services, drivers, installed programs, start-up entries | Yes | Yes |
-| Full paths and signatures of SYSTEM programs | Partial | Yes |
-| Protected folders such as `C:\Windows\Temp` | No | Yes |
-| Loaded file-system filter drivers | No | Yes |
-| Hidden WMI event triggers | No | Yes |
-| Windows Recall feature state | No | Yes |
-| Your own browser extensions and usage history | Yes | Yes |
+| Check                                                                  | Normal user | Administrator |
+| ---------------------------------------------------------------------- | :---------: | :-----------: |
+| Program names, services, drivers, installed programs, start-up entries |     Yes     |      Yes      |
+| Full paths and signatures of SYSTEM programs                           |   Partial   |      Yes      |
+| Protected folders such as `C:\Windows\Temp`                            |     No      |      Yes      |
+| Loaded file-system filter drivers                                      |     No      |      Yes      |
+| Hidden WMI event triggers                                              |     No      |      Yes      |
+| Windows Recall feature state                                           |     No      |      Yes      |
+| Your own browser extensions and usage history                          |     Yes     |      Yes      |
 
 When an administrator approves the prompt on someone else's account, VASPR still checks the original user's profile, registry and Desktop.
 

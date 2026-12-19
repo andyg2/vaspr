@@ -23,21 +23,36 @@ rem            /nocolor    plain console output (batch fallback only)
 rem            /longhistory  show the full camera/microphone/screen-capture usage
 rem                        history (default: last 30 days only) and look for
 rem                        screenshot/video files from the last 7 days instead of 24 hours
-rem            /skiprecordings  skip the search for recent screenshot / video
-rem                        files (the slowest check)
+rem            /fullreport show everything: installed and leftover software,
+rem                        settings, [ok]/[info]/[review] details. Also searches
+rem                        for recent screenshot / video files unless
+rem                        /skiprecordings is given.
+rem                        (default is a SUMMARY: only software running now)
+rem            /recordings      search for recent screenshot / video files
+rem                        without asking
+rem            /skiprecordings  do not search for screenshot / video files
+rem                        (without either flag the summary run asks)
 rem            /min        run minimised and unattended: no questions, no admin
 rem                        prompt, no Notepad, closes by itself and just leaves
-rem                        the report on the Desktop
-rem            set VAD_OUTDIR=<folder> before running to choose the report folder
+rem                        the report
+rem            /out "<folder>"  save the report in this folder
+rem                        (or set VAD_OUTDIR=<folder> before running)
+rem
+rem  The report is saved next to this script. If that folder cannot be written
+rem  to, it goes to the Desktop, then the user profile folder, then %TEMP%.
 rem ==========================================================================
 
 rem --- Re-launch in 64-bit cmd if started from a 32-bit host
-if defined PROCESSOR_ARCHITEW6432 if exist "%SystemRoot%\Sysnative\cmd.exe" (
-  "%SystemRoot%\Sysnative\cmd.exe" /c ""%~f0" %*"
-  exit /b
-)
+if not defined PROCESSOR_ARCHITEW6432 goto :Is64
+if not exist "%SystemRoot%\Sysnative\cmd.exe" goto :Is64
+"%SystemRoot%\Sysnative\cmd.exe" /c ""%~f0" %*"
+exit /b
+:Is64
 
+rem Capture the script's own path and folder now: SHIFT below changes %0
 set "VAD_SELF=%~f0"
+set "VAD_SDIR=%~dp0"
+if "%VAD_SDIR:~-1%"=="\" set "VAD_SDIR=%VAD_SDIR:~0,-1%"
 set "VAD_VER=1.0"
 set "PSEXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%PSEXE%" set "PSEXE="
@@ -50,26 +65,38 @@ set "A_NOPAUSE="
 set "A_NOCOLOR="
 set "VAD_LONG=0"
 set "VAD_SKIPREC=0"
+set "VAD_FULL=0"
+set "VAD_REC="
 set "A_MIN="
 set "A_MINRUN="
 set "VAD_SID="
 set "VAD_DESK="
 :ArgLoop
 if "%~1"=="" goto :ArgDone
-if /i "%~1"=="/elevated" (
-  set "A_ELEV=1"
-  set "VAD_SID=%~2"
-  set "VAD_DESK=%~3"
-  shift
-  shift
-)
+if /i "%~1"=="/elevated" goto :ArgElev
+if /i "%~1"=="/out" goto :ArgOut
 if /i "%~1"=="/noelevate" set "A_NOELEV=1"
 if /i "%~1"=="/nopause" set "A_NOPAUSE=1"
 if /i "%~1"=="/nocolor" set "A_NOCOLOR=1"
 if /i "%~1"=="/longhistory" set "VAD_LONG=1"
-if /i "%~1"=="/skiprecordings" set "VAD_SKIPREC=1"
+if /i "%~1"=="/skiprecordings" set "VAD_REC=0"
+if /i "%~1"=="/recordings" set "VAD_REC=1"
+if /i "%~1"=="/fullreport" set "VAD_FULL=1"
 if /i "%~1"=="/min" set "A_MIN=1"
 if /i "%~1"=="/minimized-run" set "A_MINRUN=1"
+shift
+goto :ArgLoop
+:ArgElev
+set "A_ELEV=1"
+set "VAD_SID=%~2"
+set "VAD_DESK=%~3"
+shift
+shift
+shift
+goto :ArgLoop
+:ArgOut
+set "VAD_OUTDIR=%~2"
+shift
 shift
 goto :ArgLoop
 :ArgDone
@@ -78,7 +105,9 @@ rem --- /min: relaunch in a minimised window, unattended, then exit this one
 if defined A_MIN if not defined A_MINRUN (
   set "PASS=/minimized-run"
   if "%VAD_LONG%"=="1" call set "PASS=%%PASS%% /longhistory"
-  if "%VAD_SKIPREC%"=="1" call set "PASS=%%PASS%% /skiprecordings"
+  if "%VAD_REC%"=="0" call set "PASS=%%PASS%% /skiprecordings"
+  if "%VAD_REC%"=="1" call set "PASS=%%PASS%% /recordings"
+  if "%VAD_FULL%"=="1" call set "PASS=%%PASS%% /fullreport"
   if defined A_NOCOLOR call set "PASS=%%PASS%% /nocolor"
   call :MinLaunch
   exit /b 0
@@ -130,7 +159,7 @@ echo  or have no admin password, the scan continues as a normal user.
 echo.
 choice /c YN /t 20 /d Y /m " Request administrator rights now"
 if errorlevel 2 goto :Main
-"%PSEXE%" -NoProfile -NonInteractive -Command "$q=[char]34; try { Start-Process -FilePath $env:VAD_SELF -ArgumentList ('/elevated ' + $env:VAD_SID + ' ' + $q + $env:VAD_DESK + $q + $(if ($env:VAD_LONG -eq '1') { ' /longhistory' } else { '' }) + $(if ($env:VAD_SKIPREC -eq '1') { ' /skiprecordings' } else { '' })) -Verb RunAs -ErrorAction Stop; exit 0 } catch { exit 1 }" 2>nul
+"%PSEXE%" -NoProfile -NonInteractive -Command "$q=[char]34; $a='/elevated '+$env:VAD_SID+' '+$q+$env:VAD_DESK+$q; if ($env:VAD_LONG -eq '1') {$a+=' /longhistory'}; if ($env:VAD_REC -eq '0') {$a+=' /skiprecordings'}; if ($env:VAD_REC -eq '1') {$a+=' /recordings'}; if ($env:VAD_FULL -eq '1') {$a+=' /fullreport'}; if ($env:VAD_OUTDIR) {$a+=' /out '+$q+$env:VAD_OUTDIR+$q}; try { Start-Process -FilePath $env:ComSpec -ArgumentList ('/c '+$q+$q+$env:VAD_SELF+$q+' '+$a+$q) -Verb RunAs -ErrorAction Stop; exit 0 } catch { exit 1 }" 2>nul
 if errorlevel 1 (
   echo  %C_YEL%Administrator rights were not granted - continuing as a normal user.%C_OFF%
   goto :Main
@@ -149,28 +178,60 @@ set "VAD_TS=%VAD_TS:.=-%"
 set "VAD_TS=%VAD_TS:,=-%"
 set "VAD_TS=%VAD_TS: =0%"
 
-rem --- Report location: Desktop, then profile, then TEMP
-set "VAD_RDIR=%VAD_DESK%"
-if defined VAD_OUTDIR set "VAD_RDIR=%VAD_OUTDIR%"
-set "VAD_RPT=%VAD_RDIR%\vaspr-report_%COMPUTERNAME%_%VAD_TS%.txt"
-(echo.)>"%VAD_RPT%" 2>nul || set "VAD_RPT=%USERPROFILE%\vaspr-report_%COMPUTERNAME%_%VAD_TS%.txt"
-(echo.)>"%VAD_RPT%" 2>nul || set "VAD_RPT=%TEMP%\vaspr-report_%COMPUTERNAME%_%VAD_TS%.txt"
-(echo.)>"%VAD_RPT%" 2>nul
-
 rem --- Private temp folder (deleted at the end)
 set "VAD_TMP=%TEMP%\vaspr_%RANDOM%%RANDOM%"
 md "%VAD_TMP%" 2>nul
+
+rem --- A report file is saved only with /fullreport, /out (or VAD_OUTDIR)
+rem     or /min. Otherwise the results are shown on screen only.
+set "VAD_SAVE=0"
+if "%VAD_FULL%"=="1" set "VAD_SAVE=1"
+if defined VAD_OUTDIR set "VAD_SAVE=1"
+if defined A_MINRUN set "VAD_SAVE=1"
+if "%VAD_SAVE%"=="1" goto :ReportLoc
+set "VAD_RPT=%VAD_TMP%\screen-only.txt"
+goto :ReportDone
+:ReportLoc
+rem --- Report location: /out or VAD_OUTDIR, else next to this script,
+rem     then Desktop, then profile, then TEMP
+set "VAD_RNAME=vaspr-report_%COMPUTERNAME%_%VAD_TS%.txt"
+set "VAD_RDIR=%VAD_SDIR%"
+if defined VAD_OUTDIR set "VAD_RDIR=%VAD_OUTDIR%"
+set "VAD_RPT=%VAD_RDIR%\%VAD_RNAME%"
+(echo.)>"%VAD_RPT%" 2>nul || set "VAD_RPT=%VAD_DESK%\%VAD_RNAME%"
+(echo.)>"%VAD_RPT%" 2>nul || set "VAD_RPT=%USERPROFILE%\%VAD_RNAME%"
+(echo.)>"%VAD_RPT%" 2>nul || set "VAD_RPT=%TEMP%\vaspr-report_%COMPUTERNAME%_%VAD_TS%.txt"
+(echo.)>"%VAD_RPT%" 2>nul
+:ReportDone
 
 if "%VAD_ADMIN%"=="1" (
   echo  Running as: %C_GRN%ADMINISTRATOR%C_OFF%  - full coverage
 ) else (
   echo  Running as: %C_YEL%NORMAL USER%C_OFF%  - reduced coverage, skipped checks are listed at the end
 )
-echo  Report file: "%VAD_RPT%"
+if "%VAD_SAVE%"=="1" echo  Report file: "%VAD_RPT%"
+if "%VAD_SAVE%"=="0" echo  Results are shown on screen only. Add /out "folder" or /fullreport to save a report file.
+echo.
+
+rem --- Screenshot / video search: flags decide, otherwise full report = yes,
+rem     unattended = no, summary run = ask
+if not defined VAD_REC if "%VAD_FULL%"=="1" set "VAD_REC=1"
+if not defined VAD_REC if defined A_MINRUN set "VAD_REC=0"
+if not defined VAD_REC call :AskRec
+if "%VAD_REC%"=="1" (set "VAD_SKIPREC=0") else (set "VAD_SKIPREC=1")
+if "%VAD_FULL%"=="1" (
+  echo  Mode: %C_CYN%FULL REPORT%C_OFF% - everything found is shown
+) else (
+  echo  Mode: %C_CYN%SUMMARY%C_OFF% - only software running now is shown. Use /fullreport for everything.
+)
 echo.
 
 if not defined PSEXE goto :NoPS
-echo  Starting the PowerShell scan engine. This usually takes 1 to 3 minutes...
+if "%VAD_SKIPREC%"=="1" (
+  echo  Starting the PowerShell scan engine. This usually takes under a minute...
+) else (
+  echo  Starting the PowerShell scan engine. This usually takes 1 to 3 minutes...
+)
 "%PSEXE%" -NoProfile -NonInteractive -Command "$s = Get-Content -LiteralPath $env:VAD_SELF -Raw; Invoke-Expression $s"
 if exist "%VAD_TMP%\ps_ok.flag" goto :Finish
 echo.
@@ -184,16 +245,28 @@ call :BatchEngine
 :Finish
 if exist "%VAD_TMP%\" rd /s /q "%VAD_TMP%" 2>nul
 echo.
-echo  %C_GRN%Done.%C_OFF% Report saved to:
-echo    "%VAD_RPT%"
+if "%VAD_SAVE%"=="1" (
+  echo  %C_GRN%Done.%C_OFF% Report saved to:
+  echo    "%VAD_RPT%"
+) else (
+  echo  %C_GRN%Done.%C_OFF% No report file was saved. Run with /fullreport or /out "folder" to save one.
+)
 echo.
 if defined A_NOPAUSE exit /b 0
-if exist "%VAD_RPT%" start "" notepad.exe "%VAD_RPT%"
+if "%VAD_SAVE%"=="1" if exist "%VAD_RPT%" start "" notepad.exe "%VAD_RPT%"
 echo  Press any key to close this window.
 pause >nul
 exit /b 0
 
 rem ==========================================================================
+:AskRec
+echo  Optional: search for screenshots or screen recordings saved in the last
+echo  24 hours, which can reveal a hidden recorder. This adds 1 to 3 minutes.
+choice /c YN /t 20 /d N /m " Search for recent screenshots and recordings"
+if errorlevel 2 (set "VAD_REC=0") else (set "VAD_REC=1")
+echo.
+exit /b 0
+
 :MinLaunch
 start "VASPR scan" /min "%ComSpec%" /c ""%VAD_SELF%" %PASS%"
 exit /b 0
@@ -587,8 +660,10 @@ $script:Lines = @()
 $script:Skipped = @()
 $script:Review = @()
 
+$script:Quiet = $false
 function W {
     param([string]$Text = '', [string]$Color = 'Gray')
+    if ($script:Quiet) { return }
     $script:Lines += $Text
     Write-Host $Text -ForegroundColor $Color
 }
@@ -626,6 +701,7 @@ function Get-RegValue([string]$Path, [string]$Name) {
 $IsAdmin = ($env:VAD_ADMIN -eq '1')
 $LongHist = ($env:VAD_LONG -eq '1')
 $SkipRec = ($env:VAD_SKIPREC -eq '1')
+$Full = ($env:VAD_FULL -eq '1')
 $HistCut = (Get-Date).AddDays(-30)
 $TSid = [string]$env:VAD_SID
 $CurSid = ''
@@ -813,6 +889,7 @@ W ('Scan run by : ' + $CurUser + $(if ($IsAdmin) { '  (ADMINISTRATOR - full cove
 if ($OtherUser) { W ('Checked user: SID ' + $TSid + '  profile ' + $Prof) }
 W ('PowerShell  : ' + $PSVersionTable.PSVersion.ToString() + '  language mode ' + $LangMode)
 W 'This scan only reads information. Nothing was stopped, changed or removed.'
+if ($Full) { W 'Mode       : FULL REPORT - everything found is listed.' } else { W 'Mode       : SUMMARY - only software running now is listed (run with /fullreport for everything).' }
 if ($LongHist) { W 'History    : FULL (/longhistory) - all recorded camera/mic/screen-capture use, files from the last 7 days.' } else { W 'History    : last 30 days (run with /longhistory for the full history).' }
 W 'Statuses: ACTIVE = running now; INSTALLED = installed or set to start but not running;'
 W '          REMNANTS = only leftover folders/registry keys; SEEN ONLINE = only recent network lookups.'
@@ -1133,8 +1210,9 @@ function LevelColor($l) {
 }
 
 foreach ($c in $CatOrder) {
-    Section $CatName[$c]
     $rs = @($Results | Where-Object { $_.Cat -eq $c } | Sort-Object -Property { $_.Level } -Descending)
+    if (-not $Full) { continue }
+    Section $CatName[$c]
     if ($rs.Count -eq 0) { Good 'Nothing found from this group.'; continue }
     foreach ($r in $rs) {
         W ''
@@ -1150,6 +1228,7 @@ foreach ($c in $CatOrder) {
 }
 
 # ---------------------------------------------------------------- Windows / organisation settings
+if (-not $Full) { $script:Quiet = $true }
 Section 'WINDOWS AND ORGANISATION SETTINGS'
 Step 'device management'
 $ds = @(dsregcmd /status 2>$null)
@@ -1448,8 +1527,8 @@ foreach ($l in $gc) {
 foreach ($pn in ($gcHits | Sort-Object -Unique)) { Flag ('Program has the Windows screen-capture component loaded right now: ' + $pn) }
 
 if ($SkipRec) {
-    Info 'Search for recent screenshot / video files skipped (/skiprecordings).'
-    Skip 'Recent screenshot and video file search (turned off with /skiprecordings).'
+    Info 'Search for recent screenshot / video files was not run.'
+    Skip 'Recent screenshot and video file search (not requested; use /recordings or /fullreport).'
 } else {
 Step 'recent screenshot or recording files'
 $imgRoots = @($PD, $LAD, $RAD)
@@ -1530,6 +1609,7 @@ foreach ($s in $Svcs) {
 if ($h8 -eq 0) { Good 'No hidden or oddly placed services.' }
 
 # ---------------------------------------------------------------- summary
+$script:Quiet = $false
 Section 'SUMMARY'
 $act = @($Results | Where-Object { $_.Level -ge 3 })
 $ins = @($Results | Where-Object { $_.Level -ge 2 -and $_.Level -lt 3 })
@@ -1538,23 +1618,36 @@ $net = @($Results | Where-Object { $_.Level -lt 1 })
 W ''
 W ('  ACTIVE (running now)     : ' + $act.Count) $(if ($act.Count) { 'Red' } else { 'Green' })
 foreach ($r in $act) { W ('      - ' + $r.Name + '   [' + $r.Cat + ']') 'Red' }
-W ('  INSTALLED (not running)  : ' + $ins.Count) $(if ($ins.Count) { 'Yellow' } else { 'Green' })
-foreach ($r in $ins) { W ('      - ' + $r.Name + '   [' + $r.Cat + ']') 'Yellow' }
-W ('  REMNANTS (leftovers only): ' + $rem.Count) $(if ($rem.Count) { 'Cyan' } else { 'Green' })
-foreach ($r in $rem) { W ('      - ' + $r.Name + '   [' + $r.Cat + ']') 'Cyan' }
-W ('  SEEN ONLINE only         : ' + $net.Count) $(if ($net.Count) { 'DarkYellow' } else { 'Green' })
-foreach ($r in $net) { W ('      - ' + $r.Name + '   [' + $r.Cat + ']') 'DarkYellow' }
-W ('  Items to REVIEW          : ' + $script:Review.Count) $(if ($script:Review.Count) { 'Magenta' } else { 'Green' })
+if (-not $Full -and $act.Count -gt 0) { W '      (run with /fullreport to see what each one is and the evidence found)' 'DarkGray' }
+if ($Full) {
+    W ('  INSTALLED (not running)  : ' + $ins.Count) $(if ($ins.Count) { 'Yellow' } else { 'Green' })
+    foreach ($r in $ins) { W ('      - ' + $r.Name + '   [' + $r.Cat + ']') 'Yellow' }
+    W ('  REMNANTS (leftovers only): ' + $rem.Count) $(if ($rem.Count) { 'Cyan' } else { 'Green' })
+    foreach ($r in $rem) { W ('      - ' + $r.Name + '   [' + $r.Cat + ']') 'Cyan' }
+    W ('  SEEN ONLINE only         : ' + $net.Count) $(if ($net.Count) { 'DarkYellow' } else { 'Green' })
+    foreach ($r in $net) { W ('      - ' + $r.Name + '   [' + $r.Cat + ']') 'DarkYellow' }
+    W ('  Items to REVIEW          : ' + $script:Review.Count) $(if ($script:Review.Count) { 'Magenta' } else { 'Green' })
+} else {
+    if ($act.Count -eq 0) { W '      No monitoring, recording or remote-access software is running right now.' 'Green' }
+    $hidden = $ins.Count + $rem.Count + $net.Count + $script:Review.Count
+    if ($hidden -gt 0) {
+        W ''
+        W ('  Not shown in this summary: ' + $ins.Count + ' installed but not running, ' + $rem.Count + ' leftovers, ' + $net.Count + ' seen online only, ' + $script:Review.Count + ' items to review.') 'Yellow'
+        W '  Run again with /fullreport to see all of them.' 'Yellow'
+    }
+}
 W ''
 W '  Groups: MON employee monitoring, VA time tracker, EDU classroom/parental, DLP data-loss/web inspection,'
 W '          MS Microsoft management, RMM remote access, ORG security/inventory agent.'
-W ''
-W '  NOT DETECTABLE ON THIS PC (by design):' 'DarkGray'
-W '   - Teams/Zoom meeting recording and transcripts (done in the cloud and announced in the meeting).' 'DarkGray'
-W '   - Microsoft 365 analytics (Productivity Score, Viva Insights), email and file-access audit logs.' 'DarkGray'
-W '   - Recording inside a remote/cloud desktop (Windows 365, Azure Virtual Desktop, Citrix). Run this tool inside it too.' 'DarkGray'
-W '   - Monitoring done by a company network, firewall or router with no software on this PC.' 'DarkGray'
-W '   - Keyboard hooks of unknown tools and software renamed beyond recognition.' 'DarkGray'
+if ($Full) {
+    W ''
+    W '  NOT DETECTABLE ON THIS PC (by design):' 'DarkGray'
+    W '   - Teams/Zoom meeting recording and transcripts (done in the cloud and announced in the meeting).' 'DarkGray'
+    W '   - Microsoft 365 analytics (Productivity Score, Viva Insights), email and file-access audit logs.' 'DarkGray'
+    W '   - Recording inside a remote/cloud desktop (Windows 365, Azure Virtual Desktop, Citrix). Run this tool inside it too.' 'DarkGray'
+    W '   - Monitoring done by a company network, firewall or router with no software on this PC.' 'DarkGray'
+    W '   - Keyboard hooks of unknown tools and software renamed beyond recognition.' 'DarkGray'
+}
 if ($script:Skipped.Count -gt 0) {
     W ''
     W '  SKIPPED OR LIMITED CHECKS:' 'Yellow'
