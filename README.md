@@ -190,3 +190,7 @@ Corrections with a source are very welcome, such as a vendor's antivirus-exclusi
 ## Disclaimer
 
 VASPR is provided as-is for awareness and self-checking. It identifies software by names, paths, signatures and settings, so it can miss tools and can flag harmless ones. Use it on computers you are allowed to inspect, and talk to your employer or client before acting on a finding.
+
+## License
+
+VASPR is released under the [MIT License](LICENSE).
